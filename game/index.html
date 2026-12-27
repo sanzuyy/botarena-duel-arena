@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable duel arena for autonomous bots</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">▣</span> BotArena</div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-screen="arena">Arena</button>
+    <button class="tab" data-screen="replay">Replay</button>
+    <button class="tab" data-screen="leaderboard">Leaderboard</button>
+    <button class="tab" data-screen="compare">Compare versions</button>
+    <button class="tab" data-screen="developer">Developer</button>
+  </nav>
+  <button id="muteBtn" class="ghost" title="Toggle sound">🔊</button>
+</header>
+
+<main>
+  <!-- 1. Arena / live duel -->
+  <section id="screen-arena" class="screen active">
+    <div class="controls card">
+      <label>Bot A <select id="botA"></select></label>
+      <label>Bot B <select id="botB"></select></label>
+      <label>Seed <input id="seedInput" type="number" value="7" min="0" step="1"></label>
+      <button id="newDuelBtn" class="primary">New duel</button>
+      <span class="spacer"></span>
+      <button id="playBtn" class="primary">▶ Play</button>
+      <button id="stepBackBtn">⏮ Step</button>
+      <button id="stepFwdBtn">Step ⏭</button>
+      <label>Speed
+        <select id="speedSel"><option value="900">slow</option><option value="450" selected>normal</option><option value="160">fast</option></select>
+      </label>
+    </div>
+    <div class="seed-banner">seed <strong id="liveSeed">7</strong> · duel log hash <strong id="liveHash">········</strong></div>
+    <div id="liveStage"></div>
+    <div class="card">
+      <h3>Order log</h3>
+      <div id="liveLog" class="log"></div>
+    </div>
+  </section>
+
+  <!-- 2. Replay -->
+  <section id="screen-replay" class="screen">
+    <div class="controls card">
+      <label>Bot A <select id="replayBotA"></select></label>
+      <label>Bot B <select id="replayBotB"></select></label>
+      <label>Seed <input id="replaySeed" type="number" value="7" min="0" step="1"></label>
+      <button id="loadReplayBtn" class="primary">Open replay</button>
+      <span class="spacer"></span>
+      <button id="replayPrev">⏮ Prev order</button>
+      <button id="replayNext">Next order ⏭</button>
+    </div>
+    <div class="seed-banner">seed <strong id="replaySeedOut">7</strong> · duel log hash <strong id="replayHash">········</strong></div>
+    <input id="replayScrub" type="range" min="0" max="60" value="0" step="1">
+    <div id="replayStage"></div>
+    <div class="card">
+      <h3>Why each order was won or lost</h3>
+      <div id="replayLog" class="log"></div>
+    </div>
+  </section>
+
+  <!-- 3. Leaderboard -->
+  <section id="screen-leaderboard" class="screen">
+    <div class="card">
+      <h2>Leaderboard — round-robin of all built-in bots</h2>
+      <p class="muted">Every pair duels on seeds 1–6; each duel plays the 30 orders twice with seats swapped.
+      League points: 3 per win, 1 per draw. <button id="rerunLeagueBtn" class="ghost">Re-run league</button></p>
+      <div id="leagueTable"></div>
+      <h3>Recent duels on this device</h3>
+      <div id="historyList" class="log"></div>
+    </div>
+  </section>
+
+  <!-- 4. Version comparison -->
+  <section id="screen-compare" class="screen">
+    <div class="controls card">
+      <label>Version X <select id="compareX"></select></label>
+      <label>Version Y <select id="compareY"></select></label>
+      <label>Seeds <input id="compareSeeds" type="text" value="3,7,11,19,23"></label>
+      <button id="runCompareBtn" class="primary">Compare</button>
+    </div>
+    <div class="card">
+      <h2>Same opponents, same seeds — what changed?</h2>
+      <p class="muted">Both versions face Sprint, Marge and Zufall-fix on identical order sequences.</p>
+      <div id="compareOut"></div>
+    </div>
+  </section>
+
+  <!-- 5. Developer -->
+  <section id="screen-developer" class="screen">
+    <div class="card">
+      <h2>Developer — the bot interface</h2>
+      <p>A bot is a JavaScript object created with <code>createBot({ id, name, blurb, bidForOrder })</code>
+      (see <code>src/bots.js</code>). On every order the engine calls:</p>
+      <pre>bidForOrder(visibleState) -&gt; integer bid | null   // null = pass
+
+visibleState = {
+  seed, leg, seat,                       // seat 0 wins ties
+  order: { index, size, ceiling, cost }, // size 1-5, ceiling 8-28, cost = 3 * size
+  capacityLeft,                          // starts at 24
+  ordersLeft, score, opponentScore
+}</pre>
+      <p>A bid is valid only above <code>cost</code>, at or below <code>ceiling</code>, and while
+      <code>capacityLeft &gt;= size</code>. The lowest valid bid wins and earns <code>bid - cost</code>.
+      To add a bot: write its <code>bidForOrder</code> in <code>src/bots.js</code> and add it to the
+      <code>BOTS</code> list — it then appears in every screen, including the leaderboard.
+      Keep it deterministic: no <code>Math.random()</code>, no clock; derive randomness from the seed
+      with <code>seededRandom</code> from <code>src/duel-engine.js</code>, like Zufall-fix does.</p>
+      <h3>Duel log export / import (JSON)</h3>
+      <p class="muted">Export the current arena duel, or paste a log and import it into the replay screen.
+      The hash is recomputed on import, so a tampered log is refused.</p>
+      <div class="controls">
+        <button id="exportBtn" class="primary">Export current duel log</button>
+        <button id="downloadBtn">Download .json</button>
+        <button id="importBtn">Import into replay</button>
+        <span id="ioStatus" class="muted"></span>
+      </div>
+      <textarea id="logText" rows="10" spellcheck="false" placeholder="Duel log JSON appears here…"></textarea>
+    </div>
+  </section>
+</main>
+
+<footer class="muted">BotArena · sealed-bid delivery orders · 30 orders × 2 legs, seats swapped · deterministic: same seed + same bots = same log hash · works offline, no network requests</footer>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
